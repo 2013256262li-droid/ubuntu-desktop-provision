@@ -255,4 +255,90 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('summary includes disk setup info', (tester) async {
+    final confirm = buildConfirmModel();
+    final storage = buildStorageModel(type: StorageType.erase);
+    final source = buildSourceModel();
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+    final ulang = UbuntuLocalizations.of(context);
+
+    final copyButton = find.button(ulang.copyLabel);
+    expect(copyButton, findsOneWidget);
+
+    await tester.tap(copyButton);
+    await tester.pump();
+
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('summary includes encryption info for LVM LUKS', (tester) async {
+    final confirm = buildConfirmModel(guidedCapability: GuidedCapability.LVM_LUKS);
+    final storage = buildStorageModel(guidedCapability: GuidedCapability.LVM_LUKS);
+    final source = buildSourceModel();
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+
+    expect(find.text(l10n.confirmDiskEncryptionLVM), findsOneWidget);
+  });
+
+  testWidgets('summary includes proprietary software info', (tester) async {
+    final confirm = buildConfirmModel();
+    final storage = buildStorageModel();
+    final source = buildSourceModel(installDrivers: true, installCodecs: true);
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+
+    expect(find.text(l10n.confirmProprietarySoftwareCodecsDrivers), findsOneWidget);
+  });
+
+  testWidgets('summary includes partition info', (tester) async {
+    final confirm = buildConfirmModel(
+      disks: testDisks,
+      partitions: {
+        testDisks.first.sysname: testDisks.first.partitions.cast<Partition>(),
+        testDisks.last.sysname: testDisks.last.partitions.cast<Partition>(),
+      },
+    );
+    final storage = buildStorageModel();
+    final source = buildSourceModel();
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    for (final disk in testDisks) {
+      for (final partition in disk.partitions.whereType<Partition>()) {
+        expect(find.text(partition.sysname), findsOneWidget);
+      }
+    }
+  });
 }
