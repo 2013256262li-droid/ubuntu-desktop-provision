@@ -97,6 +97,8 @@ abstract class NetworkDeviceModel<T extends NetworkDevice>
       .where((device) => !device.isUnmanaged && device.isAvailable)
       .toList();
 
+  String? _selectedDeviceHwAddress;
+
   @protected
   List<NetworkManagerDevice> getDevices();
 
@@ -123,6 +125,9 @@ abstract class NetworkDeviceModel<T extends NetworkDevice>
               : a.$1.compareTo(a.$2),
         )
         .where((device) => hwAddresses.add(device.hwAddress));
+    
+    T? restoredByHwAddress;
+    
     for (final device in newDevices) {
       var model = _allDevices[device.hwAddress];
       if (model == null) {
@@ -133,15 +138,33 @@ abstract class NetworkDeviceModel<T extends NetworkDevice>
         model.updateDevice(device);
       }
       devices.add(model);
+      
+      // Try to restore by object reference first (same object = same session)
       if (model == previousSelected &&
           !model.isUnmanaged &&
           model.isAvailable) {
         _selectedDevice = model;
       }
+      
+      // Also track by hwAddress for restoration across page switches
+      if (model.hwAddress == _selectedDeviceHwAddress &&
+          !model.isUnmanaged &&
+          model.isAvailable) {
+        restoredByHwAddress = model;
+      }
     }
+    
     _devices = devices;
+    
+    // Priority 1: restore by object reference (same session)
+    // Priority 2: restore by hwAddress (persisted across page switches)
+    // Priority 3: use active device (default behavior)
+    if (_selectedDevice == null && restoredByHwAddress != null) {
+      _selectedDevice = restoredByHwAddress;
+    }
     _selectedDevice ??= findActiveDevice();
-    log.debug('Update devices: $_devices');
+    
+    log.debug('Update devices: $_devices, selected: $_selectedDevice');
     notifyListeners();
   }
 
@@ -151,6 +174,7 @@ abstract class NetworkDeviceModel<T extends NetworkDevice>
   void selectDevice(T? device) {
     if (device == _selectedDevice) return;
     _selectedDevice = device;
+    _selectedDeviceHwAddress = device?.hwAddress;
     notifyListeners();
   }
 

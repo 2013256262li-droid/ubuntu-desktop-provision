@@ -225,10 +225,14 @@ class WifiDevice extends NetworkDevice {
     return AccessPoint(accessPoint);
   }
 
+  String? _selectedAccessPointSsid;
+
   void _updateAccessPoints() {
     final updatedAps = <AccessPoint>[];
     final previousSelected = _selectedAccessPoint;
     _selectedAccessPoint = null;
+    AccessPoint? restoredBySsid;
+    
     for (final ap in _getAccessPoints()) {
       var model = _allAccessPoints[ap.hwAddress];
       if (model == null) {
@@ -239,13 +243,29 @@ class WifiDevice extends NetworkDevice {
         model._updateAccessPoint(ap);
       }
       updatedAps.add(model);
+      
+      // Try to restore by object reference first (same session)
       if (model == previousSelected) {
         _selectedAccessPoint = model;
       }
+      
+      // Also track by ssid for restoration across page switches
+      if (model.name == _selectedAccessPointSsid) {
+        restoredBySsid = model;
+      }
     }
+    
     _accessPoints = updatedAps;
+    
+    // Priority 1: restore by object reference (same session)
+    // Priority 2: restore by ssid (persisted across page switches)
+    // Priority 3: use active access point (default behavior)
+    if (_selectedAccessPoint == null && restoredBySsid != null) {
+      _selectedAccessPoint = restoredBySsid;
+    }
     _selectedAccessPoint ??= activeAccessPoint;
-    log.debug(() => 'Update access points: $_accessPoints ($this)');
+    
+    log.debug(() => 'Update access points: $_accessPoints, selected: $_selectedAccessPoint ($this)');
     notifyListeners();
   }
 
@@ -267,6 +287,7 @@ class WifiDevice extends NetworkDevice {
   void selectAccessPoint(AccessPoint? accessPoint) {
     if (_selectedAccessPoint == accessPoint) return;
     _selectedAccessPoint = accessPoint;
+    _selectedAccessPointSsid = accessPoint?.name;
     notifyListeners();
   }
 
