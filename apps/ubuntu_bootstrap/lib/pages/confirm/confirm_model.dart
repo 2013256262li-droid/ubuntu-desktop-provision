@@ -137,4 +137,150 @@ class ConfirmModel extends SafeChangeNotifier {
   }
 
   Future<void> reboot() => _session.reboot(immediate: true);
+
+  String generateSummaryText({
+    required UbuntuBootstrapLocalizations lang,
+    required StorageType storageType,
+    required String flavorName,
+    required List<SourceSelection> sources,
+    required String? sourceId,
+    required bool installCodecs,
+    required bool installDrivers,
+  }) {
+    final buffer = StringBuffer();
+
+    buffer.writeln('=' * 60);
+    buffer.writeln(lang.confirmPageTitle);
+    buffer.writeln('=' * 60);
+    buffer.writeln();
+
+    buffer.writeln('[${lang.confirmSectionGeneralTitle}]');
+    buffer.writeln('-' * 40);
+
+    buffer.write('${lang.confirmEntryDiskSetup}: ');
+    switch (storageType) {
+      case StorageTypeAlongside():
+        buffer.writeln(StoragePage.formatAlongside(
+          lang,
+          flavorName,
+          existingOS ?? [],
+        ));
+      case StorageTypeErase():
+        buffer.writeln(lang.installationTypeErase(flavorName));
+      case StorageTypeManual():
+        buffer.writeln(lang.installationTypeManual);
+      case StorageTypeEraseInstall(target: final target):
+        buffer.writeln(lang.installationTypeEraseAndInstall(
+          getEraseInstallOsName(target) ?? 'unknown',
+          flavorName,
+        ));
+      default:
+        buffer.writeln('');
+    }
+
+    buffer.write('${lang.confirmEntryInstallationDisk}: ');
+    for (final disk in modifiedDisks) {
+      final fullName = <String?>[
+        disk.model,
+        disk.vendor,
+      ].where((p) => p?.isNotEmpty ?? false).join(' ');
+      buffer.writeln('$fullName ${disk.sysname}');
+    }
+
+    final source = sources.singleWhereOrNull(
+      (source) => source.id == sourceId,
+    );
+    buffer.writeln('${lang.confirmEntryApplications}: ${source?.localizedTitle(lang) ?? ''}');
+    buffer.writeln();
+
+    buffer.writeln('[${lang.confirmSectionSecurityAndMoreTitle}]');
+    buffer.writeln('-' * 40);
+
+    final encryption = switch (guidedCapability) {
+      GuidedCapability.LVM_LUKS => lang.confirmDiskEncryptionLVM,
+      GuidedCapability.ZFS_LUKS_KEYSTORE => lang.confirmDiskEncryptionZFS,
+      GuidedCapability.CORE_BOOT_ENCRYPTED => lang.confirmDiskEncryptionTPM,
+      _ => lang.confirmDiskEncryptionNone,
+    };
+    buffer.writeln('${lang.confirmEntryDiskEncryption}: $encryption');
+
+    final proprietary = switch ((
+      codecs: installCodecs,
+      drivers: installDrivers,
+    )) {
+      (codecs: true, drivers: true) =>
+        lang.confirmProprietarySoftwareCodecsDrivers,
+      (codecs: true, drivers: false) =>
+        lang.confirmProprietarySoftwareCodecs,
+      (codecs: false, drivers: true) =>
+        lang.confirmProprietarySoftwareDrivers,
+      _ => 'None',
+    };
+    buffer.writeln('${lang.confirmEntryProprietarySoftware}: $proprietary');
+    buffer.writeln();
+
+    buffer.writeln('[${lang.confirmPartitionsTitle}]');
+    buffer.writeln('-' * 40);
+
+    for (final entry in partitions.entries) {
+      for (final partition in entry.value) {
+        final original = getOriginalPartition(
+          entry.key,
+          partition.number ?? -1,
+        );
+        final mount = partition.mount ?? partition.effectiveMount;
+        final format = partition.format ?? partition.effectiveFormat;
+        final preserve = partition.preserve ?? false;
+        final wipe = partition.wipe != null;
+
+        buffer.write('- ${partition.sysname}: ');
+
+        final String? name;
+        if (!(partition.preserve ?? false) && mount == '/') {
+          name = productInfo.toString();
+        } else {
+          name = partition.os?.long ?? partition.name ?? '';
+        }
+        if (name.isNotEmpty) {
+          buffer.write('$name ');
+        }
+
+        if (guidedTarget is GuidedStorageTargetEraseInstall &&
+            !preserve &&
+            original != null) {
+          buffer.write(lang.confirmTableErased);
+        } else if (partition.resize ?? false) {
+          buffer.write(lang.confirmTableResized(
+            _formatByteSize(original?.size ?? 0),
+            _formatByteSize(partition.size ?? 0),
+          ));
+        } else if (!preserve && (mount?.isNotEmpty ?? false) && format != null) {
+          buffer.write(lang.confirmTableCreatedFormattedMounted(format, mount!));
+        } else if (wipe && (mount?.isNotEmpty ?? false) && format != null) {
+          buffer.write(lang.confirmTableFormattedMounted(format, mount!));
+        } else if (wipe && format != null) {
+          buffer.write(lang.confirmTableFormatted(format));
+        } else if (mount?.isNotEmpty ?? false) {
+          buffer.write(lang.confirmTableMounted(mount!));
+        } else if (preserve) {
+          buffer.write(lang.confirmTableUnchanged);
+        }
+        buffer.writeln();
+      }
+    }
+
+    buffer.writeln();
+    buffer.writeln('=' * 60);
+
+    return buffer.toString();
+  }
+
+  String _formatByteSize(int size) {
+    if (size < 1024) return '$size B';
+    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KB';
+    if (size < 1024 * 1024 * 1024) {
+      return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(size / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  }
 }
