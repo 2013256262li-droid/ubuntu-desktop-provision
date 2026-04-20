@@ -350,6 +350,24 @@ class UbuntuProvisionLocalizationsEn extends UbuntuProvisionLocalizations {
   String get networkNoneOption => 'Do not connect to the internet';
 
   @override
+  String get networkConnect => 'Connect';
+
+  @override
+  String get networkConnecting => 'Connecting...';
+
+  @override
+  String get networkConnected => 'Connected';
+
+  @override
+  String get networkConnectionFailed => 'Connection failed';
+
+  @override
+  String get networkRetry => 'Retry';
+
+  @override
+  String get networkCancel => 'Cancel';
+
+  @override
   String get eulaPageTitle => 'License agreement';
 
   @override

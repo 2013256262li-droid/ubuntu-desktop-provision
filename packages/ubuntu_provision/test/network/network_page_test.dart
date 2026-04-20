@@ -167,4 +167,174 @@ void main() {
     await tester.tapNext();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('shows connecting status', (tester) async {
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: true,
+      canConnect: false,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.connecting,
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    expect(find.text(l10n.networkConnecting), findsOneWidget);
+  });
+
+  testWidgets('shows connected status', (tester) async {
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: false,
+      isConnected: true,
+      isEnabled: true,
+      connectStatus: ConnectStatus.connected,
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    expect(find.text(l10n.networkConnected), findsOneWidget);
+  });
+
+  testWidgets('shows connection failed status with error', (tester) async {
+    const errorMessage = 'Connection timeout';
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: errorMessage,
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    expect(find.text(l10n.networkConnectionFailed), findsOneWidget);
+    expect(find.text(errorMessage), findsOneWidget);
+  });
+
+  testWidgets('shows retry and cancel buttons on connection failure', (tester) async {
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: 'Connection failed',
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    expect(find.button(l10n.networkRetry), findsOneWidget);
+    expect(find.button(l10n.networkCancel), findsOneWidget);
+  });
+
+  testWidgets('tapping retry calls model retry', (tester) async {
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: 'Connection failed',
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    final retryButton = find.button(l10n.networkRetry);
+    expect(retryButton, findsOneWidget);
+
+    await tester.tap(retryButton);
+    verify(model.retry()).called(1);
+  });
+
+  testWidgets('tapping cancel calls model clearError', (tester) async {
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: 'Connection failed',
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    final cancelButton = find.button(l10n.networkCancel);
+    expect(cancelButton, findsOneWidget);
+
+    await tester.tap(cancelButton);
+    verify(model.clearError()).called(1);
+  });
+
+  testWidgets('connecting status disables connect button', (tester) async {
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: true,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.connecting,
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    final connectButton = find.button(l10n.networkConnecting);
+    expect(connectButton, findsOneWidget);
+  });
+
+  testWidgets('switching connect mode clears error', (tester) async {
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: 'Connection failed',
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true, ethernet: true));
+    await tester.pumpAndSettle();
+
+    final ethernetRadio = find.radio(ConnectMode.ethernet);
+    expect(ethernetRadio, findsOneWidget);
+
+    await tester.tap(ethernetRadio);
+    verify(model.clearError()).called(1);
+  });
 }

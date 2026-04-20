@@ -207,4 +207,52 @@ void main() {
     verify(confirm.markNetworkConfigured()).called(1);
     verify(confirm.startInstallation()).called(1);
   });
+
+  testWidgets('shows copy button', (tester) async {
+    final confirm = buildConfirmModel();
+    final storage = buildStorageModel();
+    final source = buildSourceModel();
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final ulang = UbuntuLocalizations.of(context);
+
+    final copyButton = find.button(ulang.copyLabel);
+    expect(copyButton, findsOneWidget);
+  });
+
+  testWidgets('tapping copy button shows snackbar', (tester) async {
+    final confirm = buildConfirmModel();
+    final storage = buildStorageModel();
+    final source = buildSourceModel();
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final ulang = UbuntuLocalizations.of(context);
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+
+    final copyButton = find.button(ulang.copyLabel);
+    expect(copyButton, findsOneWidget);
+
+    await tester.tap(copyButton);
+    await tester.pump();
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(
+      find.text(l10n.recoveryKeyClipboardNotifiaction),
+      findsOneWidget,
+    );
+  });
 }

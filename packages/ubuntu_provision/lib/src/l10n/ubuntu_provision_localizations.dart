@@ -879,6 +879,42 @@ abstract class UbuntuProvisionLocalizations {
   /// **'Do not connect to the internet'**
   String get networkNoneOption;
 
+  /// No description provided for @networkConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get networkConnect;
+
+  /// No description provided for @networkConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting...'**
+  String get networkConnecting;
+
+  /// No description provided for @networkConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get networkConnected;
+
+  /// No description provided for @networkConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection failed'**
+  String get networkConnectionFailed;
+
+  /// No description provided for @networkRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get networkRetry;
+
+  /// No description provided for @networkCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get networkCancel;
+
   /// No description provided for @eulaPageTitle.
   ///
   /// In en, this message translates to:

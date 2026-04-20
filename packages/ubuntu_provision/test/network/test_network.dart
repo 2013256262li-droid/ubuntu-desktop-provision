@@ -22,6 +22,8 @@ NetworkModel buildNetworkModel({
   bool? canConnect,
   bool? isConnected,
   bool? isEnabled,
+  ConnectStatus? connectStatus,
+  String? connectError,
 }) {
   final model = MockNetworkModel();
   when(model.connectMode).thenReturn(connectMode ?? ConnectMode.none);
@@ -29,6 +31,8 @@ NetworkModel buildNetworkModel({
   when(model.canConnect).thenReturn(canConnect ?? false);
   when(model.isConnected).thenReturn(isConnected ?? true);
   when(model.isEnabled).thenReturn(isEnabled ?? true);
+  when(model.connectStatus).thenReturn(connectStatus ?? ConnectStatus.idle);
+  when(model.connectError).thenReturn(connectError);
   when(model.onAvailabilityChanged).thenAnswer((_) => const Stream.empty());
   return model;
 }

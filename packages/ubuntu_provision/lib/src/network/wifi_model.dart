@@ -79,15 +79,23 @@ class WifiModel extends NetworkDeviceModel<WifiDevice> {
   }
 
   @override
-  Future<void> connect() {
+  Future<void> connect() async {
     final device = selectedDevice!;
     final accessPoint = device.selectedAccessPoint!;
     log.debug('Connect $device to $accessPoint');
-    return service.addAndActivateConnection(
-      connection: <String, Map<String, DBusValue>>{},
-      device: device.device,
-      accessPoint: accessPoint.accessPoint,
-    );
+
+    _setConnecting();
+    try {
+      await service.addAndActivateConnection(
+        connection: <String, Map<String, DBusValue>>{},
+        device: device.device,
+        accessPoint: accessPoint.accessPoint,
+      );
+      _setConnected();
+    } catch (e) {
+      log.error('Failed to connect to $accessPoint: $e');
+      _setFailed(e.toString());
+    }
   }
 
   @override
