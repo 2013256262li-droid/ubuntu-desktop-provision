@@ -256,10 +256,20 @@ void main() {
     );
   });
 
-  testWidgets('summary includes disk setup info', (tester) async {
-    final confirm = buildConfirmModel();
+  testWidgets('summary text includes disk setup info matching UI', (tester) async {
+    String? capturedSummary;
+
+    final confirm = buildConfirmModel(
+      generateSummaryText: (lang, storageType, flavorName, sources, sourceId, installCodecs, installDrivers) {
+        final summary = StringBuffer();
+        summary.writeln('[${lang.confirmSectionGeneralTitle}]');
+        summary.writeln('${lang.confirmEntryDiskSetup}: ${lang.installationTypeErase(flavorName)}');
+        return summary.toString();
+      },
+    );
     final storage = buildStorageModel(type: StorageType.erase);
     final source = buildSourceModel();
+    
     await tester.pumpApp(
       (_) => buildConfirmPage(
         confirm: confirm,
@@ -272,6 +282,8 @@ void main() {
     final l10n = UbuntuBootstrapLocalizations.of(context);
     final ulang = UbuntuLocalizations.of(context);
 
+    expect(find.text(l10n.confirmEntryDiskSetup), findsOneWidget);
+
     final copyButton = find.button(ulang.copyLabel);
     expect(copyButton, findsOneWidget);
 
@@ -281,10 +293,19 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
   });
 
-  testWidgets('summary includes encryption info for LVM LUKS', (tester) async {
-    final confirm = buildConfirmModel(guidedCapability: GuidedCapability.LVM_LUKS);
+  testWidgets('summary text includes encryption info matching UI', (tester) async {
+    final confirm = buildConfirmModel(
+      guidedCapability: GuidedCapability.LVM_LUKS,
+      generateSummaryText: (lang, storageType, flavorName, sources, sourceId, installCodecs, installDrivers) {
+        final summary = StringBuffer();
+        summary.writeln('[${lang.confirmSectionSecurityAndMoreTitle}]');
+        summary.writeln('${lang.confirmEntryDiskEncryption}: ${lang.confirmDiskEncryptionLVM}');
+        return summary.toString();
+      },
+    );
     final storage = buildStorageModel(guidedCapability: GuidedCapability.LVM_LUKS);
     final source = buildSourceModel();
+    
     await tester.pumpApp(
       (_) => buildConfirmPage(
         confirm: confirm,
@@ -297,12 +318,27 @@ void main() {
     final l10n = UbuntuBootstrapLocalizations.of(context);
 
     expect(find.text(l10n.confirmDiskEncryptionLVM), findsOneWidget);
+    expect(find.text(l10n.confirmEntryDiskEncryption), findsOneWidget);
   });
 
-  testWidgets('summary includes proprietary software info', (tester) async {
-    final confirm = buildConfirmModel();
+  testWidgets('summary text includes proprietary software info matching UI', (tester) async {
+    final confirm = buildConfirmModel(
+      generateSummaryText: (lang, storageType, flavorName, sources, sourceId, installCodecs, installDrivers) {
+        final summary = StringBuffer();
+        summary.writeln('[${lang.confirmSectionSecurityAndMoreTitle}]');
+        final proprietary = switch ((codecs: installCodecs, drivers: installDrivers)) {
+          (codecs: true, drivers: true) => lang.confirmProprietarySoftwareCodecsDrivers,
+          (codecs: true, drivers: false) => lang.confirmProprietarySoftwareCodecs,
+          (codecs: false, drivers: true) => lang.confirmProprietarySoftwareDrivers,
+          _ => 'None',
+        };
+        summary.writeln('${lang.confirmEntryProprietarySoftware}: $proprietary');
+        return summary.toString();
+      },
+    );
     final storage = buildStorageModel();
     final source = buildSourceModel(installDrivers: true, installCodecs: true);
+    
     await tester.pumpApp(
       (_) => buildConfirmPage(
         confirm: confirm,
@@ -315,9 +351,10 @@ void main() {
     final l10n = UbuntuBootstrapLocalizations.of(context);
 
     expect(find.text(l10n.confirmProprietarySoftwareCodecsDrivers), findsOneWidget);
+    expect(find.text(l10n.confirmEntryProprietarySoftware), findsOneWidget);
   });
 
-  testWidgets('summary includes partition info', (tester) async {
+  testWidgets('summary text includes partition info matching UI', (tester) async {
     final confirm = buildConfirmModel(
       disks: testDisks,
       partitions: {
@@ -327,6 +364,7 @@ void main() {
     );
     final storage = buildStorageModel();
     final source = buildSourceModel();
+    
     await tester.pumpApp(
       (_) => buildConfirmPage(
         confirm: confirm,
@@ -335,10 +373,88 @@ void main() {
       ),
     );
 
+    final context = tester.element(find.byType(ConfirmPage));
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+
+    expect(find.text(l10n.confirmPartitionsTitle), findsOneWidget);
+
     for (final disk in testDisks) {
       for (final partition in disk.partitions.whereType<Partition>()) {
         expect(find.text(partition.sysname), findsOneWidget);
       }
     }
+  });
+
+  testWidgets('summary includes installation disk info', (tester) async {
+    final testDisk = Disk(
+      id: 'disk-1',
+      path: '/dev/sda',
+      model: 'Test Disk Model',
+      vendor: 'Test Vendor',
+      serial: '12345',
+      size: 1024 * 1024 * 1024,
+      partitions: [],
+      sysname: 'sda',
+    );
+
+    final confirm = buildConfirmModel(
+      disks: [testDisk],
+      modifiedDisks: [testDisk],
+    );
+    final storage = buildStorageModel();
+    final source = buildSourceModel();
+    
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+
+    expect(find.text(l10n.confirmEntryInstallationDisk), findsOneWidget);
+  });
+
+  testWidgets('summary includes applications info', (tester) async {
+    final confirm = buildConfirmModel();
+    final storage = buildStorageModel();
+    final source = buildSourceModel();
+    
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+
+    expect(find.text(l10n.confirmEntryApplications), findsOneWidget);
+  });
+
+  testWidgets('summary includes section headers matching UI', (tester) async {
+    final confirm = buildConfirmModel();
+    final storage = buildStorageModel();
+    final source = buildSourceModel();
+    
+    await tester.pumpApp(
+      (_) => buildConfirmPage(
+        confirm: confirm,
+        storage: storage,
+        source: source,
+      ),
+    );
+
+    final context = tester.element(find.byType(ConfirmPage));
+    final l10n = UbuntuBootstrapLocalizations.of(context);
+
+    expect(find.text(l10n.confirmSectionGeneralTitle), findsOneWidget);
+    expect(find.text(l10n.confirmSectionSecurityAndMoreTitle), findsOneWidget);
+    expect(find.text(l10n.confirmPartitionsTitle), findsOneWidget);
   });
 }

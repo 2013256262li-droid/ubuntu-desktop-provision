@@ -29,6 +29,15 @@ ConfirmModel buildConfirmModel({
   ProductInfo? productInfo,
   List<OsProber>? existingOS,
   bool? hasBitLocker,
+  String? Function(
+    UbuntuBootstrapLocalizations lang,
+    StorageType storageType,
+    String flavorName,
+    List<SourceSelection> sources,
+    String? sourceId,
+    bool installCodecs,
+    bool installDrivers,
+  )? generateSummaryText,
 }) {
   final model = MockConfirmModel();
   when(model.disks).thenReturn(disks ?? <Disk>[]);
@@ -49,6 +58,28 @@ ConfirmModel buildConfirmModel({
   );
   when(model.existingOS).thenReturn(existingOS);
   when(model.hasBitLocker).thenReturn(hasBitLocker ?? false);
+  
+  if (generateSummaryText != null) {
+    when(model.generateSummaryText(
+      lang: anyNamed('lang'),
+      storageType: anyNamed('storageType'),
+      flavorName: anyNamed('flavorName'),
+      sources: anyNamed('sources'),
+      sourceId: anyNamed('sourceId'),
+      installCodecs: anyNamed('installCodecs'),
+      installDrivers: anyNamed('installDrivers'),
+    )).thenAnswer((i) {
+      final lang = i.namedArguments[const Symbol('lang')] as UbuntuBootstrapLocalizations;
+      final storageType = i.namedArguments[const Symbol('storageType')] as StorageType;
+      final flavorName = i.namedArguments[const Symbol('flavorName')] as String;
+      final sources = i.namedArguments[const Symbol('sources')] as List<SourceSelection>;
+      final sourceId = i.namedArguments[const Symbol('sourceId')] as String?;
+      final installCodecs = i.namedArguments[const Symbol('installCodecs')] as bool;
+      final installDrivers = i.namedArguments[const Symbol('installDrivers')] as bool;
+      return generateSummaryText(lang, storageType, flavorName, sources, sourceId, installCodecs, installDrivers);
+    });
+  }
+  
   return model;
 }
 
