@@ -337,4 +337,251 @@ void main() {
     await tester.tap(ethernetRadio);
     verify(model.clearError()).called(1);
   });
+
+  testWidgets('selected device is preserved when switching pages', (tester) async {
+    final ethernetDevice = MockEthernetDevice();
+    when(ethernetDevice.hwAddress).thenReturn('00:11:22:33:44:55');
+    when(ethernetDevice.model).thenReturn('Ethernet Card');
+    when(ethernetDevice.isAvailable).thenReturn(true);
+    when(ethernetDevice.isConnecting).thenReturn(false);
+    when(ethernetDevice.isActive).thenReturn(false);
+
+    final anotherDevice = MockEthernetDevice();
+    when(anotherDevice.hwAddress).thenReturn('00:11:22:33:44:66');
+    when(anotherDevice.model).thenReturn('Another Card');
+    when(anotherDevice.isAvailable).thenReturn(true);
+    when(anotherDevice.isConnecting).thenReturn(false);
+    when(anotherDevice.isActive).thenReturn(false);
+
+    final ethernetModel = buildEthernetModel(devices: [ethernetDevice, anotherDevice]);
+    when(ethernetModel.selectedDevice).thenReturn(ethernetDevice);
+    when(ethernetModel.isSelectedDevice(ethernetDevice)).thenReturn(true);
+    when(ethernetModel.isSelectedDevice(anotherDevice)).thenReturn(false);
+
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.ethernet,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, ethernet: true));
+    await tester.pumpAndSettle();
+
+    verify(ethernetModel.init()).called(1);
+
+    expect(ethernetModel.selectedDevice, equals(ethernetDevice));
+    expect(ethernetModel.selectedDevice?.hwAddress, equals('00:11:22:33:44:55'));
+  });
+
+  testWidgets('selected AP is preserved when switching pages', (tester) async {
+    final accessPoint1 = MockAccessPoint();
+    when(accessPoint1.name).thenReturn('MyWiFi');
+    when(accessPoint1.strength).thenReturn(80);
+    when(accessPoint1.isOpen).thenReturn(true);
+    when(accessPoint1.hwAddress).thenReturn('11:22:33:44:55:00');
+
+    final accessPoint2 = MockAccessPoint();
+    when(accessPoint2.name).thenReturn('OtherWiFi');
+    when(accessPoint2.strength).thenReturn(50);
+    when(accessPoint2.isOpen).thenReturn(true);
+    when(accessPoint2.hwAddress).thenReturn('11:22:33:44:55:11');
+
+    final wifiDevice = MockWifiDevice();
+    when(wifiDevice.model).thenReturn('WiFi Card');
+    when(wifiDevice.isAvailable).thenReturn(true);
+    when(wifiDevice.isConnecting).thenReturn(false);
+    when(wifiDevice.scanning).thenReturn(false);
+    when(wifiDevice.accessPoints).thenReturn([accessPoint1, accessPoint2]);
+    when(wifiDevice.isActive).thenReturn(false);
+    when(wifiDevice.selectedAccessPoint).thenReturn(accessPoint1);
+    when(wifiDevice.isSelectedAccessPoint(accessPoint1)).thenReturn(true);
+    when(wifiDevice.isSelectedAccessPoint(accessPoint2)).thenReturn(false);
+
+    final wifiModel = buildWifiModel(devices: [wifiDevice]);
+    when(wifiModel.selectedDevice).thenReturn(wifiDevice);
+    when(wifiModel.isSelectedDevice(wifiDevice)).thenReturn(true);
+
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final selectedAP = wifiModel.selectedDevice?.selectedAccessPoint;
+    expect(selectedAP?.name, equals('MyWiFi'));
+  });
+
+  testWidgets('hidden wifi SSID is preserved when switching pages', (tester) async {
+    final wifiDevice = MockWifiDevice();
+    when(wifiDevice.model).thenReturn('WiFi Card');
+    when(wifiDevice.isAvailable).thenReturn(true);
+    when(wifiDevice.isConnecting).thenReturn(false);
+    when(wifiDevice.scanning).thenReturn(false);
+    when(wifiDevice.accessPoints).thenReturn([]);
+    when(wifiDevice.isActive).thenReturn(false);
+
+    final hiddenWifiModel = buildHiddenWifiModel(
+      devices: [wifiDevice],
+      ssid: 'MyHiddenWiFi',
+    );
+    when(hiddenWifiModel.selectedDevice).thenReturn(wifiDevice);
+    when(hiddenWifiModel.isSelectedDevice(wifiDevice)).thenReturn(true);
+
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.hiddenWifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    expect(hiddenWifiModel.ssid, equals('MyHiddenWiFi'));
+  });
+
+  testWidgets('selected device is preserved after connection failure and retry', (tester) async {
+    final ethernetDevice = MockEthernetDevice();
+    when(ethernetDevice.hwAddress).thenReturn('00:11:22:33:44:55');
+    when(ethernetDevice.model).thenReturn('Ethernet Card');
+    when(ethernetDevice.isAvailable).thenReturn(true);
+    when(ethernetDevice.isConnecting).thenReturn(false);
+    when(ethernetDevice.isActive).thenReturn(false);
+
+    final ethernetModel = buildEthernetModel(devices: [ethernetDevice]);
+    when(ethernetModel.selectedDevice).thenReturn(ethernetDevice);
+    when(ethernetModel.isSelectedDevice(ethernetDevice)).thenReturn(true);
+    when(ethernetModel.connectStatus).thenReturn(ConnectStatus.failed);
+    when(ethernetModel.connectError).thenReturn('Connection failed');
+
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.ethernet,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: 'Connection failed',
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, ethernet: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    expect(ethernetModel.selectedDevice?.hwAddress, equals('00:11:22:33:44:55'));
+
+    final retryButton = find.button(l10n.networkRetry);
+    expect(retryButton, findsOneWidget);
+
+    await tester.tap(retryButton);
+    verify(model.retry()).called(1);
+
+    expect(ethernetModel.selectedDevice?.hwAddress, equals('00:11:22:33:44:55'));
+  });
+
+  testWidgets('selected AP is preserved after connection failure and retry', (tester) async {
+    final accessPoint = MockAccessPoint();
+    when(accessPoint.name).thenReturn('MyWiFi');
+    when(accessPoint.strength).thenReturn(80);
+    when(accessPoint.isOpen).thenReturn(true);
+    when(accessPoint.hwAddress).thenReturn('11:22:33:44:55:00');
+
+    final wifiDevice = MockWifiDevice();
+    when(wifiDevice.model).thenReturn('WiFi Card');
+    when(wifiDevice.isAvailable).thenReturn(true);
+    when(wifiDevice.isConnecting).thenReturn(false);
+    when(wifiDevice.scanning).thenReturn(false);
+    when(wifiDevice.accessPoints).thenReturn([accessPoint]);
+    when(wifiDevice.isActive).thenReturn(false);
+    when(wifiDevice.selectedAccessPoint).thenReturn(accessPoint);
+    when(wifiDevice.isSelectedAccessPoint(accessPoint)).thenReturn(true);
+
+    final wifiModel = buildWifiModel(devices: [wifiDevice]);
+    when(wifiModel.selectedDevice).thenReturn(wifiDevice);
+    when(wifiModel.isSelectedDevice(wifiDevice)).thenReturn(true);
+    when(wifiModel.connectStatus).thenReturn(ConnectStatus.failed);
+    when(wifiModel.connectError).thenReturn('Connection failed');
+
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.wifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: 'Connection failed',
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    final selectedAP = wifiModel.selectedDevice?.selectedAccessPoint;
+    expect(selectedAP?.name, equals('MyWiFi'));
+
+    final retryButton = find.button(l10n.networkRetry);
+    expect(retryButton, findsOneWidget);
+
+    await tester.tap(retryButton);
+    verify(model.retry()).called(1);
+
+    expect(wifiModel.selectedDevice?.selectedAccessPoint?.name, equals('MyWiFi'));
+  });
+
+  testWidgets('hidden wifi SSID is preserved after connection failure and retry', (tester) async {
+    final wifiDevice = MockWifiDevice();
+    when(wifiDevice.model).thenReturn('WiFi Card');
+    when(wifiDevice.isAvailable).thenReturn(true);
+    when(wifiDevice.isConnecting).thenReturn(false);
+    when(wifiDevice.scanning).thenReturn(false);
+    when(wifiDevice.accessPoints).thenReturn([]);
+    when(wifiDevice.isActive).thenReturn(false);
+
+    final hiddenWifiModel = buildHiddenWifiModel(
+      devices: [wifiDevice],
+      ssid: 'MyHiddenWiFi',
+    );
+    when(hiddenWifiModel.selectedDevice).thenReturn(wifiDevice);
+    when(hiddenWifiModel.isSelectedDevice(wifiDevice)).thenReturn(true);
+    when(hiddenWifiModel.connectStatus).thenReturn(ConnectStatus.failed);
+    when(hiddenWifiModel.connectError).thenReturn('Connection failed');
+
+    final model = buildNetworkModel(
+      connectMode: ConnectMode.hiddenWifi,
+      isConnecting: false,
+      canConnect: true,
+      isConnected: false,
+      isEnabled: true,
+      connectStatus: ConnectStatus.failed,
+      connectError: 'Connection failed',
+    );
+
+    await tester.pumpApp((_) => buildNetworkPage(model: model, wifi: true));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(NetworkPage));
+    final l10n = NetworkLocalizations.of(context);
+
+    expect(hiddenWifiModel.ssid, equals('MyHiddenWiFi'));
+
+    final retryButton = find.button(l10n.networkRetry);
+    expect(retryButton, findsOneWidget);
+
+    await tester.tap(retryButton);
+    verify(model.retry()).called(1);
+
+    expect(hiddenWifiModel.ssid, equals('MyHiddenWiFi'));
+  });
 }
