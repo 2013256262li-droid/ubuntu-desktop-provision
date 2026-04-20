@@ -35,12 +35,19 @@ class HiddenWifiModel extends NetworkDeviceModel<WifiDevice> {
   ConnectMode get connectMode => ConnectMode.hiddenWifi;
 
   @override
-  Future<NetworkManagerActiveConnection> connect() async {
+  Future<void> connect() async {
     final wifi = service.getWifiSettings(ssid: _ssid);
-    return service.addAndActivateConnection(
-      connection: wifi,
-      device: selectedDevice!.device,
-    );
+    _setConnecting();
+    try {
+      await service.addAndActivateConnection(
+        connection: wifi,
+        device: selectedDevice!.device,
+      );
+      _setConnected();
+    } catch (e) {
+      log.error('Failed to connect to hidden network $_ssid: $e');
+      _setFailed(e.toString());
+    }
   }
 
   String _ssid = '';

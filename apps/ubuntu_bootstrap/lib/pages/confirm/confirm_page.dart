@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:subiquity_client/subiquity_client.dart';
 import 'package:ubuntu_bootstrap/app/installer_model.dart';
@@ -13,6 +14,7 @@ import 'package:ubuntu_bootstrap/pages/storage/storage_model.dart';
 import 'package:ubuntu_bootstrap/pages/storage/storage_page.dart';
 import 'package:ubuntu_bootstrap/widgets.dart';
 import 'package:ubuntu_bootstrap/widgets/info_badge.dart';
+import 'package:ubuntu_localizations/ubuntu_localizations.dart';
 import 'package:ubuntu_provision/ubuntu_provision.dart';
 import 'package:ubuntu_wizard/ubuntu_wizard.dart';
 import 'package:yaru/yaru.dart';
@@ -45,12 +47,167 @@ class ConfirmPage extends ConsumerWidget with ProvisioningPage {
     return ref.read(confirmModelProvider).init().then((_) => true);
   }
 
+  void _copyToClipboard(BuildContext context, String text) {
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(UbuntuBootstrapLocalizations.of(context).recoveryKeyClipboardNotifiaction),
+      ),
+    );
+  }
+
+  String _generateSummaryText(
+    UbuntuBootstrapLocalizations lang,
+    WidgetRef ref,
+  ) {
+    final buffer = StringBuffer();
+    final confirmModel = ref.watch(confirmModelProvider);
+    final storageType = ref.watch(storageModelProvider.select((s) => s.type));
+    final flavor = ref.watch(flavorProvider);
+    final sourceModel = ref.watch(sourceModelProvider);
+
+    buffer.writeln('=' * 60);
+    buffer.writeln(lang.confirmPageTitle);
+    buffer.writeln('=' * 60);
+    buffer.writeln();
+
+    buffer.writeln('[${lang.confirmSectionGeneralTitle}]');
+    buffer.writeln('-' * 40);
+
+    buffer.write('${lang.confirmEntryDiskSetup}: ');
+    switch (storageType) {
+      case StorageType.alongside:
+        buffer.writeln(StoragePage.formatAlongside(
+          lang,
+          flavor.displayName,
+          confirmModel.existingOS ?? [],
+        ));
+      case StorageType.erase:
+        buffer.writeln(lang.installationTypeErase(flavor.displayName));
+      case StorageType.manual:
+        buffer.writeln(lang.installationTypeManual);
+      case StorageTypeEraseInstall(target: final target):
+        buffer.writeln(lang.installationTypeEraseAndInstall(
+          confirmModel.getEraseInstallOsName(target) ?? 'unknown',
+          flavor.displayName,
+        ));
+      default:
+        buffer.writeln('');
+    }
+
+    buffer.write('${lang.confirmEntryInstallationDisk}: ');
+    for (final disk in confirmModel.modifiedDisks) {
+      final fullName = <String?>[
+        disk.model,
+        disk.vendor,
+      ].where((p) => p?.isNotEmpty ?? false).join(' ');
+      buffer.writeln('$fullName ${disk.sysname}');
+    }
+
+    final source = sourceModel.sources.singleWhereOrNull(
+      (source) => source.id == sourceModel.sourceId,
+    );
+    buffer.writeln('${lang.confirmEntryApplications}: ${source?.localizedTitle(lang) ?? ''}');
+    buffer.writeln();
+
+    buffer.writeln('[${lang.confirmSectionSecurityAndMoreTitle}]');
+    buffer.writeln('-' * 40);
+
+    final encryption = switch (confirmModel.guidedCapability) {
+      GuidedCapability.LVM_LUKS => lang.confirmDiskEncryptionLVM,
+      GuidedCapability.ZFS_LUKS_KEYSTORE => lang.confirmDiskEncryptionZFS,
+      GuidedCapability.CORE_BOOT_ENCRYPTED => lang.confirmDiskEncryptionTPM,
+      _ => lang.confirmDiskEncryptionNone,
+    };
+    buffer.writeln('${lang.confirmEntryDiskEncryption}: $encryption');
+
+    final proprietary = switch ((
+      codecs: sourceModel.installCodecs,
+      drivers: sourceModel.installDrivers,
+    )) {
+      (codecs: true, drivers: true) =>
+        lang.confirmProprietarySoftwareCodecsDrivers,
+      (codecs: true, drivers: false) =>
+        lang.confirmProprietarySoftwareCodecs,
+      (codecs: false, drivers: true) =>
+        lang.confirmProprietarySoftwareDrivers,
+      _ => 'None',
+    };
+    buffer.writeln('${lang.confirmEntryProprietarySoftware}: $proprietary');
+    buffer.writeln();
+
+    buffer.writeln('[${lang.confirmPartitionsTitle}]');
+    buffer.writeln('-' * 40);
+
+    for (final entry in confirmModel.partitions.entries) {
+      for (final partition in entry.value) {
+        final original = confirmModel.getOriginalPartition(
+          entry.key,
+          partition.number ?? -1,
+        );
+        final mount = partition.mount ?? partition.effectiveMount;
+        final format = partition.format ?? partition.effectiveFormat;
+        final preserve = partition.preserve ?? false;
+        final wipe = partition.wipe != null;
+
+        buffer.write('- ${partition.sysname}: ');
+
+        final String? name;
+        if (!(partition.preserve ?? false) && mount == '/') {
+          name = confirmModel.productInfo.toString();
+        } else {
+          name = partition.os?.long ?? partition.name ?? '';
+        }
+        if (name.isNotEmpty) {
+          buffer.write('$name ');
+        }
+
+        if (confirmModel.guidedTarget is GuidedStorageTargetEraseInstall &&
+            !preserve &&
+            original != null) {
+          buffer.write(lang.confirmTableErased);
+        } else if (partition.resize ?? false) {
+          buffer.write(lang.confirmTableResized(
+            _formatByteSize(original?.size ?? 0),
+            _formatByteSize(partition.size ?? 0),
+          ));
+        } else if (!preserve && (mount?.isNotEmpty ?? false) && format != null) {
+          buffer.write(lang.confirmTableCreatedFormattedMounted(format, mount!));
+        } else if (wipe && (mount?.isNotEmpty ?? false) && format != null) {
+          buffer.write(lang.confirmTableFormattedMounted(format, mount!));
+        } else if (wipe && format != null) {
+          buffer.write(lang.confirmTableFormatted(format));
+        } else if (mount?.isNotEmpty ?? false) {
+          buffer.write(lang.confirmTableMounted(mount!));
+        } else if (preserve) {
+          buffer.write(lang.confirmTableUnchanged);
+        }
+        buffer.writeln();
+      }
+    }
+
+    buffer.writeln();
+    buffer.writeln('=' * 60);
+
+    return buffer.toString();
+  }
+
+  String _formatByteSize(int size) {
+    if (size < 1024) return '$size B';
+    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KB';
+    if (size < 1024 * 1024 * 1024) {
+      return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(size / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = UbuntuBootstrapLocalizations.of(context);
     final model = ref.watch(confirmModelProvider);
     final autoinstallNotifier = ref.read(autoinstallModelProvider.notifier);
     final status = ref.watch(installerModelProvider.select((m) => m.status));
+    final ulang = UbuntuLocalizations.of(context);
 
     return HorizontalPage(
       windowTitle: lang.confirmPageTitle,
@@ -58,6 +215,16 @@ class ConfirmPage extends ConsumerWidget with ProvisioningPage {
       bottomBar: WizardBar(
         leading: const BackWizardButton(),
         trailing: [
+          if (status?.interactive != false)
+            OutlinedButton.icon(
+              icon: const Icon(YaruIcons.copy),
+              label: Text(ulang.copyLabel),
+              onPressed: () => _copyToClipboard(
+                context,
+                _generateSummaryText(lang, ref),
+              ),
+            ),
+          const SizedBox(width: kWizardSpacing),
           NextWizardButton(
             highlighted: true,
             label: lang.confirmInstallButton,

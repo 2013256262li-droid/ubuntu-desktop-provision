@@ -21,6 +21,52 @@ abstract class NetworkDeviceModel<T extends NetworkDevice>
   @protected
   final UdevService? udev;
 
+  ConnectStatus _connectStatus = ConnectStatus.idle;
+  @override
+  ConnectStatus get connectStatus {
+    if (isConnected) {
+      return ConnectStatus.connected;
+    } else if (isConnecting) {
+      return ConnectStatus.connecting;
+    }
+    return _connectStatus;
+  }
+
+  String? _connectError;
+  @override
+  String? get connectError => _connectError;
+
+  @override
+  void clearError() {
+    _connectError = null;
+    _connectStatus = ConnectStatus.idle;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> retry() async {
+    clearError();
+    await connect();
+  }
+
+  void _setConnecting() {
+    _connectStatus = ConnectStatus.connecting;
+    _connectError = null;
+    notifyListeners();
+  }
+
+  void _setConnected() {
+    _connectStatus = ConnectStatus.connected;
+    _connectError = null;
+    notifyListeners();
+  }
+
+  void _setFailed(String error) {
+    _connectStatus = ConnectStatus.failed;
+    _connectError = error;
+    notifyListeners();
+  }
+
   @override
   Future<void> init() async {
     setProperties(service.propertiesChanged);

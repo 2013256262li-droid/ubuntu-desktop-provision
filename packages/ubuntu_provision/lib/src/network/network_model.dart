@@ -31,6 +31,23 @@ class NetworkModel extends SafeChangeNotifier implements ConnectModel {
   bool get isEnabled => _connectModel?.isEnabled ?? false;
 
   @override
+  ConnectStatus get connectStatus =>
+      _connectModel?.connectStatus ?? ConnectStatus.idle;
+
+  @override
+  String? get connectError => _connectModel?.connectError;
+
+  @override
+  void clearError() {
+    _connectModel?.clearError();
+  }
+
+  @override
+  Future<void> retry() async {
+    await _connectModel?.retry();
+  }
+
+  @override
   Stream<bool> get onAvailabilityChanged =>
       _connectModel?.onAvailabilityChanged ?? const Stream.empty();
 

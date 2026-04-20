@@ -15,6 +15,13 @@ enum ConnectMode {
   hiddenWifi,
 }
 
+enum ConnectStatus {
+  idle,
+  connecting,
+  connected,
+  failed,
+}
+
 /// Holds the state of a connection mode (ethernet, wifi, or none).
 abstract class ConnectModel extends SafeChangeNotifier {
   /// Whether currently selected connection is ready to connect.
@@ -31,6 +38,12 @@ abstract class ConnectModel extends SafeChangeNotifier {
 
   /// Whether this connection mode is enabled.
   bool get isEnabled;
+
+  /// The current connection status.
+  ConnectStatus get connectStatus;
+
+  /// The last connection error message, if any.
+  String? get connectError;
 
   /// Emits when the availability (enabled, has active connection) changes.
   Stream<bool> get onAvailabilityChanged;
@@ -55,6 +68,12 @@ abstract class ConnectModel extends SafeChangeNotifier {
 
   /// Establishes a connection.
   Future<void> connect();
+
+  /// Retries the last connection attempt.
+  Future<void> retry();
+
+  /// Clears the last connection error.
+  void clearError();
 }
 
 /// "I don't want to connect to the internet just now"
@@ -73,6 +92,12 @@ class NoConnectModel extends ConnectModel {
 
   @override
   bool get isEnabled => true;
+
+  @override
+  ConnectStatus get connectStatus => ConnectStatus.connected;
+
+  @override
+  String? get connectError => null;
 
   @override
   Stream<bool> get onAvailabilityChanged => const Stream.empty();
@@ -101,4 +126,12 @@ class NoConnectModel extends ConnectModel {
   Future<void> connect() {
     throw UnsupportedError('Nothing to connect');
   }
+
+  @override
+  Future<void> retry() {
+    throw UnsupportedError('Nothing to retry');
+  }
+
+  @override
+  void clearError() {}
 }
